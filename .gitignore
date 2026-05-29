@@ -1,0 +1,9 @@
+# entorno virtual
+venv/
+
+# caché de Python
+__pycache__/
+*.pyc
+
+# archivos del sistema
+.DS_Store
