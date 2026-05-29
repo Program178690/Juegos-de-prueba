@@ -1,17 +1,23 @@
 import pygame
 import sys
 import random
+import time
 
 pygame.init()
 
 # Pantalla
 ANCHO, ALTO = 800, 500
 ventana = pygame.display.set_mode((ANCHO, ALTO))
-pygame.display.set_caption("Pong Pro")
+pygame.display.set_caption("Pong Pro - Time Difficulty")
 
 # Colores
 BLANCO = (255, 255, 255)
 NEGRO = (0, 0, 0)
+
+fuente = pygame.font.SysFont("Arial", 30)
+
+# Tiempo inicio
+inicio = time.time()
 
 # Paletas
 paleta_ancho = 10
@@ -22,15 +28,44 @@ cpu = pygame.Rect(ANCHO - 40, ALTO//2 - paleta_alto//2, paleta_ancho, paleta_alt
 
 # Pelota
 pelota = pygame.Rect(ANCHO//2, ALTO//2, 15, 15)
-vel_x = 5
-vel_y = 5
 
-# Reloj
+vel_base = 5
+vel_x = vel_base * random.choice([-1, 1])
+vel_y = vel_base * random.choice([-1, 1])
+
+# Score
+score_jugador = 0
+score_cpu = 0
+
 clock = pygame.time.Clock()
 
-# CPU settings (IA mejorada)
-vel_cpu = 4
+# CPU
+vel_cpu_base = 4
 error_cpu = 0
+
+
+# -------------------------
+# DIFICULTAD POR TIEMPO
+# -------------------------
+def calcular_velocidad():
+    tiempo = time.time() - inicio
+    nivel_tiempo = int(tiempo // 10)  # sube cada 10 segundos
+
+    velocidad = vel_base + nivel_tiempo
+
+    # CAP para evitar caos infinito
+    return min(velocidad, 14)
+
+
+def reset_pelota(direccion):
+    global vel_x, vel_y
+
+    velocidad = calcular_velocidad()
+    pelota.center = (ANCHO//2, ALTO//2)
+
+    vel_x = velocidad * direccion
+    vel_y = velocidad * random.choice([-1, 1])
+
 
 while True:
     clock.tick(60)
@@ -41,61 +76,62 @@ while True:
             pygame.quit()
             sys.exit()
 
-    # Jugador (mouse)
+    # Jugador (mouse control)
     mouse_y = pygame.mouse.get_pos()[1]
     jugador.y = mouse_y - paleta_alto//2
 
-    # =========================
-    # IA PRO CPU
-    # =========================
+    # Velocidad global actual
+    velocidad = calcular_velocidad()
 
-    # cambia error constantemente para evitar patrones
+    # CPU adaptativa (acompaña velocidad del juego)
+    velocidad_cpu = vel_cpu_base + velocidad // 2
+
     error_cpu += random.randint(-2, 2)
-    error_cpu = max(-25, min(25, error_cpu))  # limita el error
+    error_cpu = max(-35, min(35, error_cpu))
 
     objetivo = pelota.centery + error_cpu
 
     if cpu.centery < objetivo:
-        cpu.y += vel_cpu
+        cpu.y += velocidad_cpu
     elif cpu.centery > objetivo:
-        cpu.y -= vel_cpu
+        cpu.y -= velocidad_cpu
 
-    # limitar pantalla CPU
-    if cpu.top < 0:
-        cpu.top = 0
-    if cpu.bottom > ALTO:
-        cpu.bottom = ALTO
+    cpu.y = max(0, min(ALTO - paleta_alto, cpu.y))
 
-    # =========================
-    # MOVIMIENTO PELOTA
-    # =========================
-
+    # Movimiento pelota
     pelota.x += vel_x
     pelota.y += vel_y
+
+    # Mantener dirección pero actualizar intensidad
+    vel_x = velocidad if vel_x > 0 else -velocidad
+    vel_y = velocidad if vel_y > 0 else -velocidad
 
     # Rebote arriba/abajo
     if pelota.top <= 0 or pelota.bottom >= ALTO:
         vel_y *= -1
 
-    # Colisión con paletas
+    # Colisiones
     if pelota.colliderect(jugador) or pelota.colliderect(cpu):
         vel_x *= -1
 
-    # Reset si se sale
-    if pelota.left <= 0 or pelota.right >= ANCHO:
-        pelota.center = (ANCHO//2, ALTO//2)
-        vel_x *= -1
-        error_cpu = 0  # reinicia el “estado mental” del CPU
+    # Puntuación
+    if pelota.left <= 0:
+        score_cpu += 1
+        reset_pelota(1)
 
-    # =========================
-    # DIBUJO
-    # =========================
+    if pelota.right >= ANCHO:
+        score_jugador += 1
+        reset_pelota(-1)
 
+    # Dibujar
     ventana.fill(NEGRO)
 
     pygame.draw.rect(ventana, BLANCO, jugador)
     pygame.draw.rect(ventana, BLANCO, cpu)
     pygame.draw.ellipse(ventana, BLANCO, pelota)
     pygame.draw.aaline(ventana, BLANCO, (ANCHO//2, 0), (ANCHO//2, ALTO))
+
+    texto = fuente.render(f"{score_jugador} - {score_cpu}", True, BLANCO)
+    ventana.blit(texto, (ANCHO//2 - 40, 20))
 
     pygame.display.flip()
